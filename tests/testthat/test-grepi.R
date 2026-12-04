@@ -359,7 +359,7 @@ test_that(".grepi_to_epiparameter() orders range bounds entered in descending
 test_that(".grepi_to_epiparameter() inverts the confidence interval limits of a
            point estimate flagged as an inverse value", {
   x <- grepi_record(point_value = 0.5, point_inverse = TRUE)
-  x$uncertainty_value_type_single <- "Confidence interval"
+  x$uncertainty_value_type_range <- "CI 95% (Confidence interval)"
   x$uncertainty_value_lower_bound <- 0.25
   x$uncertainty_value_upper_bound <- 1
   x$uncertainty_value_lower_bound_is_inverse <- TRUE
@@ -441,7 +441,7 @@ test_that(".grepi_to_epiparameter() converts a record with the property names
            from before grEPI v3.0.8 to the same <epiparameter>", {
   x <- grepi_record(point_value = 0.5, range_lower = 0.25, range_upper = 1,
                     point_inverse = TRUE, range_inverse = TRUE)
-  x$uncertainty_value_type_single <- "Confidence interval"
+  x$uncertainty_value_type_range <- "CI 90% (Confidence Interval)"
   x$uncertainty_value_lower_bound <- 1
   x$uncertainty_value_upper_bound <- 3
   legacy <- grepi_legacy_record(x)
@@ -479,4 +479,156 @@ test_that(".grepi_bounds() reads the bounds under both naming patterns", {
   x$uncertainty_value_lower_bound <- 1
   x$uncertainty_value_upper_bound <- 2
   expect_identical(.grepi_bounds(x, "uncertainty_value"), c(1, 2))
+})
+
+test_that(".grepi_interval() classifies labels on the leading abbreviation and
+           parses the level", {
+  labels <- c(
+    "CI 90% (Confidence Interval)" = "ci",
+    "CI 95% (Confidence interval)" = "ci",
+    "CRI 90% (Credible interval)" = "ci",
+    "CRI 95% (Credible interval)" = "ci",
+    "HPDI  95% (Highest Posterior Density Interval)" = "ci",
+    "hpdi 95% (highest posterior density interval)" = "ci",
+    "ci 99.5 %" = "ci",
+    "IQR (Interquartile Range)" = "iqr",
+    "iqr" = "iqr",
+    "Range" = "range",
+    "range" = "range",
+    "Unspecified" = "unknown",
+    "NA" = "unknown"
+  )
+  for (i in seq_along(labels)) {
+    expect_identical(
+      .grepi_interval(names(labels)[i], c(1, 2))$type,
+      unname(labels[i]),
+      label = names(labels)[i]
+    )
+  }
+  level <- function(label) .grepi_interval(label, NA)$level
+  expect_identical(level("CI 90% (Confidence Interval)"), 90)
+  expect_identical(
+    level("HPDI  95% (Highest Posterior Density Interval)"),
+    95
+  )
+  expect_identical(level("ci 99.5 %"), 99.5)
+  expect_identical(level("CI (Confidence interval)"), NA_real_)
+  expect_identical(level("IQR (Interquartile Range)"), NA_real_)
+  expect_identical(.grepi_interval("", NA)$type, "unknown")
+  expect_identical(.grepi_interval(NULL, NA)$type, "unknown")
+  expect_identical(.grepi_interval(NA_character_, NA)$type, "unknown")
+})
+
+test_that(".grepi_to_epiparameter() carries confidence, credible and highest
+           posterior density intervals with the level in the label", {
+  labels <- c(
+    "CI 95% (Confidence interval)" = 95,
+    "CI 90% (Confidence Interval)" = 90,
+    "CRI 95% (Credible interval)" = 95,
+    "HPDI  95% (Highest Posterior Density Interval)" = 95
+  )
+  for (i in seq_along(labels)) {
+    x <- grepi_record(point_value = 5)
+    x$uncertainty_value_type_range <- names(labels)[i]
+    x$uncertainty_value_lower_bound <- 3
+    x$uncertainty_value_upper_bound <- 8
+    ep <- suppressMessages(.grepi_to_epiparameter(x))
+
+    expect_identical(ep$summary_stats$mean_ci_limits, c(3, 8))
+    expect_identical(ep$summary_stats$mean_ci, unname(labels[i]))
+    expect_null(ep$summary_stats$range)
+  }
+})
+
+test_that(".grepi_to_epiparameter() carries the interval with the estimate value
+           type", {
+  x <- grepi_record(point_value = 5)
+  x$uncertainty_value_type_range <- "CI 95% (Confidence interval)"
+  x$uncertainty_value_lower_bound <- 3
+  x$uncertainty_value_upper_bound <- 8
+  x$estimate_value_type <- "Median"
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+  expect_identical(ep$summary_stats$median, 5)
+  expect_identical(ep$summary_stats$median_ci_limits, c(3, 8))
+  expect_identical(ep$summary_stats$median_ci, 95)
+
+  x$estimate_value_type <- "Standard deviation (SD)"
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+  expect_identical(ep$summary_stats$sd_ci_limits, c(3, 8))
+  expect_identical(ep$summary_stats$sd_ci, 95)
+})
+
+test_that(".grepi_to_epiparameter() leaves the level of an interval unset when
+           the label has none", {
+  x <- grepi_record(point_value = 5)
+  x$uncertainty_value_type_range <- "CI (Confidence interval)"
+  x$uncertainty_value_lower_bound <- 3
+  x$uncertainty_value_upper_bound <- 8
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+
+  expect_identical(ep$summary_stats$mean_ci_limits, c(3, 8))
+  expect_null(ep$summary_stats[["mean_ci"]])
+})
+
+test_that(".grepi_to_epiparameter() carries an IQR as the 25th and 75th
+           percentiles", {
+  x <- grepi_record(point_value = 5, range_lower = 1, range_upper = 12)
+  x$estimate_value_type <- "Median"
+  x$uncertainty_value_type_range <- "IQR (Interquartile Range)"
+  x$uncertainty_value_lower_bound <- 3
+  x$uncertainty_value_upper_bound <- 8
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+
+  expect_identical(ep$summary_stats$quantiles, c("0.25" = 3, "0.75" = 8))
+  expect_null(ep$summary_stats$median_ci_limits)
+  # the range of the estimate is kept separately
+  expect_identical(ep$summary_stats$range, c(1, 12))
+})
+
+test_that(".grepi_to_epiparameter() carries a Range interval as the range", {
+  x <- grepi_record(point_value = 5)
+  x$uncertainty_value_type_range <- "Range"
+  x$uncertainty_value_lower_bound <- 3
+  x$uncertainty_value_upper_bound <- 8
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+
+  expect_identical(ep$summary_stats$range, c(3, 8))
+  expect_null(ep$summary_stats$mean_ci_limits)
+})
+
+test_that(".grepi_to_epiparameter() does not carry an interval of unknown type
+           or a single value type", {
+  for (label in c("Unspecified", "NA", NA_character_)) {
+    x <- grepi_record(point_value = 5)
+    x$uncertainty_value_type_range <- label
+    x$uncertainty_value_lower_bound <- 3
+    x$uncertainty_value_upper_bound <- 8
+    ep <- suppressMessages(.grepi_to_epiparameter(x))
+
+    expect_identical(ep$summary_stats$mean, 5)
+    expect_null(ep$summary_stats$mean_ci_limits)
+    expect_null(ep$summary_stats$quantiles)
+    expect_null(ep$summary_stats$range)
+  }
+  # SD, SE and variance describe the value, not an interval, and carry no bounds
+  x <- grepi_record(point_value = 5)
+  x$uncertainty_value_type_single <- "SD (Standard Deviation)"
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+  expect_identical(ep$summary_stats$mean, 5)
+  expect_null(ep$summary_stats$mean_ci_limits)
+})
+
+test_that(".grepi_to_epiparameter() does not carry an interval without both
+           limits", {
+  x <- grepi_record(point_value = 5)
+  x$uncertainty_value_type_range <- "CI 95% (Confidence interval)"
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+  expect_null(ep$summary_stats$mean_ci_limits)
+  expect_null(ep$summary_stats[["mean_ci"]])
+
+  x$uncertainty_value_lower_bound <- 3
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+  expect_null(ep$summary_stats$mean_ci_limits)
+  expect_null(ep$summary_stats[["mean_ci"]])
+  expect_identical(ep$summary_stats$mean, 5)
 })

@@ -260,15 +260,24 @@
       .grepi_field(x, "estimate_value_point"),
       .grepi_field(x, "estimate_value_point_is_inverse")
     )
-    single_type <- .grepi_field(x, "uncertainty_value_type_single")
-    is_ci <- isTRUE(grepl("Confidence|Credible", single_type %||% ""))
-    ci <- if (is_ci) .grepi_bounds(x, "uncertainty_value")
-          else c(NA_real_, NA_real_)
-    ci_level <- if (is_ci) 95 else NA_real_
-    # Range comes from either uncertainty_value_* (when UT=Range) or from the
-    # parallel estimate_value_* bounds grEPI also carries.
-    range_src <- if (identical(single_type, "Range"))
+    # Since grEPI v3.0.4 interval types (e.g. CI, IQR) are held apart from the
+    # single value types (e.g. SD, SE), which carry no bounds.
+    interval <- .grepi_interval(
+      .grepi_field(x, "uncertainty_value_type_range"),
       .grepi_bounds(x, "uncertainty_value")
+    )
+    # a limit is only carried when both bounds are present
+    is_ci <- identical(interval$type, "ci") && !anyNA(interval$limits)
+    ci <- if (is_ci) interval$limits else c(NA_real_, NA_real_)
+    ci_level <- if (is_ci) interval$level else NA_real_
+    # IQR bounds are the 25th and 75th percentiles
+    quantiles <- if (identical(interval$type, "iqr") && !anyNA(interval$limits))
+      stats::setNames(interval$limits, c("0.25", "0.75"))
+    else NA_real_
+    # Range comes from either uncertainty_value_* (when the interval type is
+    # Range) or from the parallel estimate_value_* bounds grEPI also carries.
+    is_range <- identical(interval$type, "range") && !anyNA(interval$limits)
+    range_src <- if (is_range) interval$limits
     else .grepi_bounds(x, "estimate_value")
     summary_stats <- switch(
       as.character(.grepi_field(x, "estimate_value_type")),
@@ -283,6 +292,7 @@
       ),
       create_summary_stats()
     )
+    summary_stats$quantiles <- quantiles
     summary_stats$range <- range_src
   } else if (has_range) {
     # Entry with a range but no point value: store the range as a reported
@@ -472,6 +482,48 @@
   population_sample_size = "epi_Parameter_Population_Sample_Size",
   population_country_territory_area = "epi_Parameter_Population_Country_list"
 )
+
+#' Classify the interval type of a \pkg{grEPI} record
+#'
+#' Labels are matched on the leading abbreviation (or the spelled-out name),
+#' case-insensitively, as casing and spacing in the labels are inconsistent
+#' (e.g. `"CI 95% (Confidence interval)"`, `"HPDI  95% (...)"`). The level is
+#' parsed from the label, e.g. `95` from `"CRI 95% (Credible interval)"`.
+#'
+#' @param label A `character` string, `uncertainty_value_type_range`.
+#' @param limits A `numeric` vector of length two, the interval bounds.
+#'
+#' @return A `list` with the interval `type` (`"ci"` for confidence, credible
+#' and highest posterior density intervals, `"iqr"`, `"range"` or `"unknown"`),
+#' the `level` (percent, `NA` if not given) and the `limits`.
+#' @keywords internal
+#' @noRd
+.grepi_interval <- function(label, limits) {
+  label <- if (length(label) == 1L && !is.na(label)) {
+    trimws(as.character(label))
+  } else {
+    ""
+  }
+  lower <- tolower(label)
+  type <- if (grepl("^(ci|cri|hpdi)\\b|confidence|credible|highest posterior",
+                    lower)) {
+    "ci"
+  } else if (grepl("^iqr\\b|interquartile", lower)) {
+    "iqr"
+  } else if (grepl("^range\\b", lower)) {
+    "range"
+  } else {
+    "unknown"
+  }
+  level <- NA_real_
+  if (identical(type, "ci")) {
+    pct <- regmatches(label, regexpr("[0-9]+(\\.[0-9]+)?\\s*%", label))
+    if (length(pct) == 1L) {
+      level <- as.numeric(sub("\\s*%", "", pct))
+    }
+  }
+  list(type = type, level = level, limits = limits)
+}
 
 #' Read the lower and upper bounds of a \pkg{grEPI} range
 #'
