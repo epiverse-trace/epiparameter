@@ -186,7 +186,7 @@
     length(param1) == 1L && is.numeric(param1) && !is.na(param1) &&
     length(param2) == 1L && is.numeric(param2) && !is.na(param2)
   # a range-only record has both bounds but no point value
-  range_bounds <- .grepi_bounds(x, "epiParameter_Estimate_Range")
+  range_bounds <- .grepi_bounds(x, "estimate_value")
   has_range <- !anyNA(range_bounds)
   # extra text appended to the <epiparameter> notes
   value_type_note <- ""
@@ -245,7 +245,7 @@
       )
       summary_stats <- create_summary_stats()
     }
-  } else if (isTRUE(!is.na(x[["epiParameter_Estimate_Point_Value"]]))) {
+  } else if (isTRUE(!is.na(.grepi_field(x, "estimate_value_point")))) {
     # Entry without canonical distribution parameters: encode the typed point
     # value as a summary stat rather than fabricating a degenerate distribution.
     # If the family was declared (e.g. Mpox Log-normal with no shape/scale)
@@ -255,23 +255,23 @@
     prob_distribution <- create_prob_distribution(prob_distribution = dist)
     uncertainty <- list(uncertainty = create_uncertainty())
     # grEPI flags values stored as the reciprocal of the quantity they describe
-    # with `*_IsInverseValue`, these are inverted back (1 / value)
+    # with `*_is_inverse`, these are inverted back (1 / value)
     pv <- .grepi_invert(
-      x$epiParameter_Estimate_Point_Value,
-      x[["epiParameter_Estimate_PointIsInverseValue"]]
+      .grepi_field(x, "estimate_value_point"),
+      .grepi_field(x, "estimate_value_point_is_inverse")
     )
-    is_ci <- isTRUE(grepl("Confidence|Credible",
-                          x$epiParameter_Uncertainty_Value_Type %||% ""))
-    ci <- if (is_ci) .grepi_bounds(x, "epiParameter_Uncertainty_Range")
+    single_type <- .grepi_field(x, "uncertainty_value_type_single")
+    is_ci <- isTRUE(grepl("Confidence|Credible", single_type %||% ""))
+    ci <- if (is_ci) .grepi_bounds(x, "uncertainty_value")
           else c(NA_real_, NA_real_)
     ci_level <- if (is_ci) 95 else NA_real_
-    # Range comes from either Uncertainty_Range_* (when UT=Range) or from the
-    # parallel Estimate_Range_* field grEPI also carries.
-    range_src <- if (identical(x$epiParameter_Uncertainty_Value_Type, "Range"))
-      .grepi_bounds(x, "epiParameter_Uncertainty_Range")
-    else .grepi_bounds(x, "epiParameter_Estimate_Range")
+    # Range comes from either uncertainty_value_* (when UT=Range) or from the
+    # parallel estimate_value_* bounds grEPI also carries.
+    range_src <- if (identical(single_type, "Range"))
+      .grepi_bounds(x, "uncertainty_value")
+    else .grepi_bounds(x, "estimate_value")
     summary_stats <- switch(
-      as.character(x$epiParameter_Estimate_Value_Type),
+      as.character(.grepi_field(x, "estimate_value_type")),
       Mean = create_summary_stats(
         mean = pv, mean_ci_limits = ci, mean_ci = ci_level
       ),
@@ -293,7 +293,7 @@
     summary_stats <- create_summary_stats(reported_interval = range_bounds)
     # A reported interval does not record what it describes, so keep the
     # estimate value type in the notes when grEPI gives one.
-    value_type <- as.character(x$epiParameter_Estimate_Value_Type)
+    value_type <- as.character(.grepi_field(x, "estimate_value_type"))
     known_value_types <- c("Mean", "Median", "Standard deviation (SD)")
     if (isTRUE(value_type %in% known_value_types)) {
       value_type_note <- paste0(". Estimate value type: ", value_type, ".")
@@ -335,20 +335,23 @@
   epi_name <- trimws(paste(subtype, x$parameter_type))
 
   # handle entries missing Country info
-  if (is.null(x$epi_Parameter_Population_Country_list[[1]]$country_Name)) {
+  areas <- .grepi_field(x, "population_country_territory_area")
+  region <- if (length(areas) > 0L) {
+    areas[[1]][["population_country_territory_area_name"]] %||%
+      areas[[1]][["country_Name"]]
+  }
+  # a record can list several countries, all of which are kept
+  if (length(region) == 0L) {
     region <- NA_character_
-  } else {
-    region <- x$epi_Parameter_Population_Country_list[[1]]$country_Name
   }
 
   # grEPI mixes numeric sample sizes with the sentinel string "Unspecified"
   # in this field, which coerces the whole API response column to character
   # on ingestion. Recover the numeric value here, treating non-numeric text
   # (e.g. "Unspecified") as unspecified (NA) rather than failing to parse.
-  sample_size <- if (is.null(x$epi_Parameter_Population_Sample_Size)) {
-    NULL
-  } else {
-    suppressWarnings(as.numeric(x$epi_Parameter_Population_Sample_Size))
+  sample_size <- .grepi_field(x, "population_sample_size")
+  if (!is.null(sample_size)) {
+    sample_size <- suppressWarnings(as.numeric(sample_size))
   }
 
   # grEPI now reports censoring/truncation as separate Left/Right/Interval
@@ -403,7 +406,7 @@
 #'
 #' grEPI stores some values (e.g. a rate reported for a delay) as the
 #' reciprocal of the quantity they describe and flags them with a
-#' `*_IsInverseValue` property. The units (`estimate_unit`) are not adjusted.
+#' `*_is_inverse` property. The units (`estimate_unit`) are not adjusted.
 #'
 #' @param value A `numeric` value.
 #' @param is_inverse A `logical` flag, `TRUE` if `value` is an inverse value.
@@ -422,6 +425,54 @@
   inverted
 }
 
+#' Read a property from a \pkg{grEPI} record, by its v3.0.8 name
+#'
+#' grEPI v3.0.8 renamed the properties listed in `.grepi_legacy_names`, and
+#' removed the old names. Production serves the old names until the v3.0.8
+#' release, so a property absent under its new name is read under its old name.
+#' Remove the fallback, and `.grepi_legacy_names`, once v3.0.8 is in production.
+#'
+#' @param x A single-row `<data.frame>` or `list` from \pkg{grEPI}.
+#' @param name A `character` string, the v3.0.8 property name.
+#'
+#' @return The value of the property, or `NULL` if absent under both names.
+#' `[[` is used rather than `$` to avoid partial matching.
+#' @keywords internal
+#' @noRd
+.grepi_field <- function(x, name) {
+  x[[name]] %||% x[[unname(.grepi_legacy_names[name])]]
+}
+
+#' grEPI v3.0.8 property names and the v3.0.7 names they replace
+#' @keywords internal
+#' @noRd
+.grepi_legacy_names <- c(
+  estimate_value_type = "epiParameter_Estimate_Value_Type",
+  estimate_value_point = "epiParameter_Estimate_Point_Value",
+  estimate_value_point_is_inverse =
+    "epiParameter_Estimate_PointIsInverseValue",
+  estimate_value_lower_bound =
+    "epiParameter_Estimate_Range_Lower_Bound_Value",
+  estimate_value_lower_bound_is_inverse =
+    "epiParameter_Estimate_Range_Lower_Bound_IsInverseValue",
+  estimate_value_upper_bound =
+    "epiParameter_Estimate_Range_Upper_Bound_Value",
+  estimate_value_upper_bound_is_inverse =
+    "epiParameter_Estimate_Range_Upper_Bound_IsInverseValue",
+  uncertainty_value_type_single = "epiParameter_Uncertainty_Value_Type",
+  uncertainty_value_type_range = "epiParameter_Uncertainty_Value_Type_Range",
+  uncertainty_value_lower_bound =
+    "epiParameter_Uncertainty_Range_Lower_Bound_Value",
+  uncertainty_value_lower_bound_is_inverse =
+    "epiParameter_Uncertainty_Range_Lower_Bound_IsInverseValue",
+  uncertainty_value_upper_bound =
+    "epiParameter_Uncertainty_Range_Upper_Bound_Value",
+  uncertainty_value_upper_bound_is_inverse =
+    "epiParameter_Uncertainty_Range_Upper_Bound_IsInverseValue",
+  population_sample_size = "epi_Parameter_Population_Sample_Size",
+  population_country_territory_area = "epi_Parameter_Population_Country_list"
+)
+
 #' Read the lower and upper bounds of a \pkg{grEPI} range
 #'
 #' Each bound is inverted if flagged as an inverse value by grEPI. The bounds
@@ -430,9 +481,9 @@
 #'
 #' @param x A single-row `<data.frame>` from \pkg{grEPI}.
 #' @param prefix A `character` string of the property name up to the bound
-#' side, e.g. `"epiParameter_Estimate_Range"` reads
-#' `epiParameter_Estimate_Range_Lower_Bound_Value` and its
-#' `epiParameter_Estimate_Range_Lower_Bound_IsInverseValue` flag.
+#' side, `"estimate_value"` or `"uncertainty_value"`, e.g.
+#' `"estimate_value"` reads `estimate_value_lower_bound` and its
+#' `estimate_value_lower_bound_is_inverse` flag.
 #'
 #' @return A `numeric` vector of length two, the lower and upper bounds
 #' (`NA` for bounds that are absent).
@@ -440,10 +491,11 @@
 #' @noRd
 .grepi_bounds <- function(x, prefix) {
   bounds <- vapply(
-    c("Lower", "Upper"),
+    c("lower", "upper"),
     function(side) {
-      value <- x[[paste0(prefix, "_", side, "_Bound_Value")]] %||% NA_real_
-      is_inverse <- x[[paste0(prefix, "_", side, "_Bound_IsInverseValue")]]
+      name <- paste0(prefix, "_", side, "_bound")
+      value <- .grepi_field(x, name) %||% NA_real_
+      is_inverse <- .grepi_field(x, paste0(name, "_is_inverse"))
       .grepi_invert(value, is_inverse)
     },
     FUN.VALUE = numeric(1)
