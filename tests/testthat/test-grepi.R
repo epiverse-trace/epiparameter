@@ -26,18 +26,18 @@ grepi_record <- function(unique_id_type = "Digital Object Identifier (DOI)",
     epiParameter_Distribution_Parameter1_Value = value1,
     epiParameter_Distribution_Parameter2_Value_Type = type2,
     epiParameter_Distribution_Parameter2_Value = value2,
-    epiParameter_Estimate_Point_Value = point_value,
-    epiParameter_Estimate_Range_Lower_Bound_Value = range_lower,
-    epiParameter_Estimate_Range_Upper_Bound_Value = range_upper,
-    epiParameter_Estimate_PointIsInverseValue = point_inverse,
-    epiParameter_Estimate_Range_Lower_Bound_IsInverseValue = range_inverse,
-    epiParameter_Estimate_Range_Upper_Bound_IsInverseValue = range_inverse,
-    epiParameter_Estimate_Value_Type = "Mean",
+    estimate_value_point = point_value,
+    estimate_value_lower_bound = range_lower,
+    estimate_value_upper_bound = range_upper,
+    estimate_value_point_is_inverse = point_inverse,
+    estimate_value_lower_bound_is_inverse = range_inverse,
+    estimate_value_upper_bound_is_inverse = range_inverse,
+    estimate_value_type = "Mean",
     estimate_unit = "Days",
-    epi_Parameter_Population_Sample_Size = 100,
+    population_sample_size = 100,
     inference_method = "MLE",
-    epi_Parameter_Population_Country_list = list(
-      list(country_Name = "Testland")
+    population_country_territory_area = list(
+      list(population_country_territory_area_name = "Testland")
     ),
     epi_Parameter_Method_Inference_DataIsCensored_Left = NA,
     epi_Parameter_Method_Inference_DataIsCensored_Right = NA,
@@ -225,7 +225,7 @@ test_that(".grepi_to_epiparameter() records the estimate value type in the notes
   value_types <- c("Mean", "Median", "Standard deviation (SD)")
   for (value_type in value_types) {
     x <- grepi_record(point_value = NA_real_, range_lower = 3, range_upper = 8)
-    x$epiParameter_Estimate_Value_Type <- value_type
+    x$estimate_value_type <- value_type
     ep <- suppressMessages(.grepi_to_epiparameter(x))
 
     expect_match(
@@ -236,7 +236,7 @@ test_that(".grepi_to_epiparameter() records the estimate value type in the notes
   }
   for (value_type in c("Unspecified", NA_character_)) {
     x <- grepi_record(point_value = NA_real_, range_lower = 3, range_upper = 8)
-    x$epiParameter_Estimate_Value_Type <- value_type
+    x$estimate_value_type <- value_type
     ep <- suppressMessages(.grepi_to_epiparameter(x))
 
     expect_no_match(ep$notes, "Estimate value type")
@@ -301,9 +301,9 @@ test_that(".grepi_to_epiparameter() skips a record with neither a point value
 test_that(".grepi_to_epiparameter() skips a record when the point value and
            range fields are absent", {
   x <- grepi_record()
-  x$epiParameter_Estimate_Point_Value <- NULL
-  x$epiParameter_Estimate_Range_Lower_Bound_Value <- NULL
-  x$epiParameter_Estimate_Range_Upper_Bound_Value <- NULL
+  x$estimate_value_point <- NULL
+  x$estimate_value_lower_bound <- NULL
+  x$estimate_value_upper_bound <- NULL
 
   expect_warning(
     ep <- suppressMessages(.grepi_to_epiparameter(x)),
@@ -330,7 +330,7 @@ test_that(".grepi_to_epiparameter() does not invert a point value that is not
   }
   # inverse flags are absent from grEPI responses that pre-date them
   x <- grepi_record(point_value = 0.2)
-  x$epiParameter_Estimate_PointIsInverseValue <- NULL
+  x$estimate_value_point_is_inverse <- NULL
   ep <- suppressMessages(.grepi_to_epiparameter(x))
 
   expect_identical(ep$summary_stats$mean, 0.2)
@@ -359,11 +359,11 @@ test_that(".grepi_to_epiparameter() orders range bounds entered in descending
 test_that(".grepi_to_epiparameter() inverts the confidence interval limits of a
            point estimate flagged as an inverse value", {
   x <- grepi_record(point_value = 0.5, point_inverse = TRUE)
-  x$epiParameter_Uncertainty_Value_Type <- "Confidence interval"
-  x$epiParameter_Uncertainty_Range_Lower_Bound_Value <- 0.25
-  x$epiParameter_Uncertainty_Range_Upper_Bound_Value <- 1
-  x$epiParameter_Uncertainty_Range_Lower_Bound_IsInverseValue <- TRUE
-  x$epiParameter_Uncertainty_Range_Upper_Bound_IsInverseValue <- TRUE
+  x$uncertainty_value_type_range <- "CI 95% (Confidence interval)"
+  x$uncertainty_value_lower_bound <- 0.25
+  x$uncertainty_value_upper_bound <- 1
+  x$uncertainty_value_lower_bound_is_inverse <- TRUE
+  x$uncertainty_value_upper_bound_is_inverse <- TRUE
   ep <- suppressMessages(.grepi_to_epiparameter(x))
 
   expect_equal(ep$summary_stats$mean, 2)
@@ -380,10 +380,255 @@ test_that(".grepi_invert() inverts only when flagged and handles zero", {
 })
 
 test_that(".grepi_bounds() returns NA for absent bounds without ordering", {
-  x <- list(epiParameter_Estimate_Range_Lower_Bound_Value = 3)
+  x <- list(estimate_value_lower_bound = 3)
 
   expect_identical(
-    .grepi_bounds(x, "epiParameter_Estimate_Range"),
+    .grepi_bounds(x, "estimate_value"),
     c(3, NA_real_)
   )
+})
+
+# Rewrites a record to the property names served by grEPI before v3.0.8
+grepi_legacy_record <- function(x) {
+  new_names <- names(x)
+  has_legacy <- new_names %in% names(.grepi_legacy_names)
+  names(x)[has_legacy] <- unname(.grepi_legacy_names[new_names[has_legacy]])
+  x$epi_Parameter_Population_Country_list <- list(
+    list(country_Name = "Testland")
+  )
+  x
+}
+
+test_that(".grepi_to_epiparameter() reads the v3.0.8 population properties", {
+  ep <- suppressMessages(.grepi_to_epiparameter(grepi_record()))
+
+  expect_identical(ep$metadata$region, "Testland")
+  expect_identical(ep$metadata$sample_size, 100)
+})
+
+test_that(".grepi_to_epiparameter() keeps every country of a record listing
+           several, as a <data.frame> or a list", {
+  countries <- c("Guinea", "Liberia", "Sierra Leone")
+  as_df <- data.frame(population_country_territory_area_name = countries)
+  as_list <- lapply(
+    countries, function(.) list(population_country_territory_area_name = .)
+  )
+  x <- grepi_record()
+  x$population_country_territory_area <- list(as_df)
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+  expect_identical(ep$metadata$region, countries)
+
+  legacy <- grepi_legacy_record(x)
+  legacy$epi_Parameter_Population_Country_list <- list(
+    data.frame(country_Name = countries)
+  )
+  ep <- suppressMessages(.grepi_to_epiparameter(legacy))
+  expect_identical(ep$metadata$region, countries)
+})
+
+test_that(".grepi_to_epiparameter() sets region to NA when the country is
+           absent", {
+  for (areas in list(NULL, list(), list(list()))) {
+    x <- grepi_record()
+    x$population_country_territory_area <- areas
+    ep <- suppressMessages(.grepi_to_epiparameter(x))
+
+    expect_identical(ep$metadata$region, NA_character_)
+  }
+})
+
+test_that(".grepi_to_epiparameter() converts a record with the property names
+           from before grEPI v3.0.8 to the same <epiparameter>", {
+  x <- grepi_record(point_value = 0.5, range_lower = 0.25, range_upper = 1,
+                    point_inverse = TRUE, range_inverse = TRUE)
+  x$uncertainty_value_type_range <- "CI 90% (Confidence Interval)"
+  x$uncertainty_value_lower_bound <- 1
+  x$uncertainty_value_upper_bound <- 3
+  legacy <- grepi_legacy_record(x)
+  expect_null(legacy$estimate_value_point)
+  expect_null(legacy$population_country_territory_area)
+
+  expect_identical(
+    suppressMessages(.grepi_to_epiparameter(legacy)),
+    suppressMessages(.grepi_to_epiparameter(x))
+  )
+  # range-only records
+  x <- grepi_record(point_value = NA_real_, range_lower = 3, range_upper = 8)
+  expect_identical(
+    suppressMessages(.grepi_to_epiparameter(grepi_legacy_record(x))),
+    suppressMessages(.grepi_to_epiparameter(x))
+  )
+})
+
+test_that(".grepi_field() reads the v3.0.8 name before the older name", {
+  x <- list(estimate_value_point = 1, epiParameter_Estimate_Point_Value = 2)
+  expect_identical(.grepi_field(x, "estimate_value_point"), 1)
+  x$estimate_value_point <- NULL
+  expect_identical(.grepi_field(x, "estimate_value_point"), 2)
+  x$epiParameter_Estimate_Point_Value <- NULL
+  expect_null(.grepi_field(x, "estimate_value_point"))
+})
+
+test_that(".grepi_bounds() reads the bounds under both naming patterns", {
+  x <- grepi_record(range_lower = 3, range_upper = 8)
+  expect_identical(.grepi_bounds(x, "estimate_value"), c(3, 8))
+  expect_identical(
+    .grepi_bounds(grepi_legacy_record(x), "estimate_value"),
+    c(3, 8)
+  )
+  x$uncertainty_value_lower_bound <- 1
+  x$uncertainty_value_upper_bound <- 2
+  expect_identical(.grepi_bounds(x, "uncertainty_value"), c(1, 2))
+})
+
+test_that(".grepi_interval() classifies labels on the leading abbreviation and
+           parses the level", {
+  labels <- c(
+    "CI 90% (Confidence Interval)" = "ci",
+    "CI 95% (Confidence interval)" = "ci",
+    "CRI 90% (Credible interval)" = "ci",
+    "CRI 95% (Credible interval)" = "ci",
+    "HPDI  95% (Highest Posterior Density Interval)" = "ci",
+    "hpdi 95% (highest posterior density interval)" = "ci",
+    "ci 99.5 %" = "ci",
+    "IQR (Interquartile Range)" = "iqr",
+    "iqr" = "iqr",
+    "Range" = "range",
+    "range" = "range",
+    "Unspecified" = "unknown",
+    "NA" = "unknown"
+  )
+  for (i in seq_along(labels)) {
+    expect_identical(
+      .grepi_interval(names(labels)[i], c(1, 2))$type,
+      unname(labels[i]),
+      label = names(labels)[i]
+    )
+  }
+  level <- function(label) .grepi_interval(label, NA)$level
+  expect_identical(level("CI 90% (Confidence Interval)"), 90)
+  expect_identical(
+    level("HPDI  95% (Highest Posterior Density Interval)"),
+    95
+  )
+  expect_identical(level("ci 99.5 %"), 99.5)
+  expect_identical(level("CI (Confidence interval)"), NA_real_)
+  expect_identical(level("IQR (Interquartile Range)"), NA_real_)
+  expect_identical(.grepi_interval("", NA)$type, "unknown")
+  expect_identical(.grepi_interval(NULL, NA)$type, "unknown")
+  expect_identical(.grepi_interval(NA_character_, NA)$type, "unknown")
+})
+
+test_that(".grepi_to_epiparameter() carries confidence, credible and highest
+           posterior density intervals with the level in the label", {
+  labels <- c(
+    "CI 95% (Confidence interval)" = 95,
+    "CI 90% (Confidence Interval)" = 90,
+    "CRI 95% (Credible interval)" = 95,
+    "HPDI  95% (Highest Posterior Density Interval)" = 95
+  )
+  for (i in seq_along(labels)) {
+    x <- grepi_record(point_value = 5)
+    x$uncertainty_value_type_range <- names(labels)[i]
+    x$uncertainty_value_lower_bound <- 3
+    x$uncertainty_value_upper_bound <- 8
+    ep <- suppressMessages(.grepi_to_epiparameter(x))
+
+    expect_identical(ep$summary_stats$mean_ci_limits, c(3, 8))
+    expect_identical(ep$summary_stats$mean_ci, unname(labels[i]))
+    expect_null(ep$summary_stats$range)
+  }
+})
+
+test_that(".grepi_to_epiparameter() carries the interval with the estimate value
+           type", {
+  x <- grepi_record(point_value = 5)
+  x$uncertainty_value_type_range <- "CI 95% (Confidence interval)"
+  x$uncertainty_value_lower_bound <- 3
+  x$uncertainty_value_upper_bound <- 8
+  x$estimate_value_type <- "Median"
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+  expect_identical(ep$summary_stats$median, 5)
+  expect_identical(ep$summary_stats$median_ci_limits, c(3, 8))
+  expect_identical(ep$summary_stats$median_ci, 95)
+
+  x$estimate_value_type <- "Standard deviation (SD)"
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+  expect_identical(ep$summary_stats$sd_ci_limits, c(3, 8))
+  expect_identical(ep$summary_stats$sd_ci, 95)
+})
+
+test_that(".grepi_to_epiparameter() leaves the level of an interval unset when
+           the label has none", {
+  x <- grepi_record(point_value = 5)
+  x$uncertainty_value_type_range <- "CI (Confidence interval)"
+  x$uncertainty_value_lower_bound <- 3
+  x$uncertainty_value_upper_bound <- 8
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+
+  expect_identical(ep$summary_stats$mean_ci_limits, c(3, 8))
+  expect_null(ep$summary_stats[["mean_ci"]])
+})
+
+test_that(".grepi_to_epiparameter() carries an IQR as the 25th and 75th
+           percentiles", {
+  x <- grepi_record(point_value = 5, range_lower = 1, range_upper = 12)
+  x$estimate_value_type <- "Median"
+  x$uncertainty_value_type_range <- "IQR (Interquartile Range)"
+  x$uncertainty_value_lower_bound <- 3
+  x$uncertainty_value_upper_bound <- 8
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+
+  expect_identical(ep$summary_stats$quantiles, c("0.25" = 3, "0.75" = 8))
+  expect_null(ep$summary_stats$median_ci_limits)
+  # the range of the estimate is kept separately
+  expect_identical(ep$summary_stats$range, c(1, 12))
+})
+
+test_that(".grepi_to_epiparameter() carries a Range interval as the range", {
+  x <- grepi_record(point_value = 5)
+  x$uncertainty_value_type_range <- "Range"
+  x$uncertainty_value_lower_bound <- 3
+  x$uncertainty_value_upper_bound <- 8
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+
+  expect_identical(ep$summary_stats$range, c(3, 8))
+  expect_null(ep$summary_stats$mean_ci_limits)
+})
+
+test_that(".grepi_to_epiparameter() does not carry an interval of unknown type
+           or a single value type", {
+  for (label in c("Unspecified", "NA", NA_character_)) {
+    x <- grepi_record(point_value = 5)
+    x$uncertainty_value_type_range <- label
+    x$uncertainty_value_lower_bound <- 3
+    x$uncertainty_value_upper_bound <- 8
+    ep <- suppressMessages(.grepi_to_epiparameter(x))
+
+    expect_identical(ep$summary_stats$mean, 5)
+    expect_null(ep$summary_stats$mean_ci_limits)
+    expect_null(ep$summary_stats$quantiles)
+    expect_null(ep$summary_stats$range)
+  }
+  # SD, SE and variance describe the value, not an interval, and carry no bounds
+  x <- grepi_record(point_value = 5)
+  x$uncertainty_value_type_single <- "SD (Standard Deviation)"
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+  expect_identical(ep$summary_stats$mean, 5)
+  expect_null(ep$summary_stats$mean_ci_limits)
+})
+
+test_that(".grepi_to_epiparameter() does not carry an interval without both
+           limits", {
+  x <- grepi_record(point_value = 5)
+  x$uncertainty_value_type_range <- "CI 95% (Confidence interval)"
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+  expect_null(ep$summary_stats$mean_ci_limits)
+  expect_null(ep$summary_stats[["mean_ci"]])
+
+  x$uncertainty_value_lower_bound <- 3
+  ep <- suppressMessages(.grepi_to_epiparameter(x))
+  expect_null(ep$summary_stats$mean_ci_limits)
+  expect_null(ep$summary_stats[["mean_ci"]])
+  expect_identical(ep$summary_stats$mean, 5)
 })

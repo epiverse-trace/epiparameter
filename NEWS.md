@@ -13,6 +13,34 @@
   extrinsic entries, which described the `<vb_epidist>` class removed in
   v0.3.0 (#363).
 
+* Update `.read_grepi()` and `.grepi_to_epiparameter()` for the grEPI v3.0.8
+  property renames on the `EpiParameterEstimates` endpoint, which are served
+  in production from 10 December 2026 (`epiParameter_Estimate_Value_Type` ->
+  `estimate_value_type`, `epiParameter_Estimate_Point_Value` ->
+  `estimate_value_point`, `epiParameter_Estimate_Range_*` ->
+  `estimate_value_*_bound`, `epiParameter_Uncertainty_Value_Type` ->
+  `uncertainty_value_type_single`, `epiParameter_Uncertainty_Range_*` ->
+  `uncertainty_value_*_bound`, `epi_Parameter_Population_Sample_Size` ->
+  `population_sample_size`, `epi_Parameter_Population_Country_list` ->
+  `population_country_territory_area`, and the nested `country_Name` ->
+  `population_country_territory_area_name`, along with the matching
+  `*_is_inverse` flags). Without this update, only records with distribution
+  parameters convert. The old names are still read when the new names are
+  absent, so the package works with both the v3.0.7 and v3.0.8 responses. This
+  fallback is temporary and will be removed once v3.0.8 is in production
+  (#530).
+
+* `.grepi_to_epiparameter()` now carries the interval of a point estimate from
+  `uncertainty_value_type_range` (`epiParameter_Uncertainty_Value_Type_Range`
+  before v3.0.8), which grEPI has held apart from the single value types since
+  v3.0.4. Previously no interval was carried through, and the confidence
+  level was fixed at 95. The label is matched on its leading abbreviation,
+  ignoring case, and the level is read from the label. CI, CRI and HPDI
+  intervals are stored as confidence interval limits with that level, an IQR as
+  the 25th and 75th percentiles in `quantiles`, and a `Range` as the `range`.
+  Intervals with the label `Unspecified` or `NA` are not carried through
+  (#530).
+
 * `.grepi_to_epiparameter()` now converts grEPI records that report a range but
   no point value, which were previously skipped. The range is stored as the
   `reported_interval` of the summary statistics, which is kept as data only and
