@@ -132,9 +132,8 @@ as.data.frame.multi_epiparameter <- function(x, ...) {
 #' `"nbinom"`, `"geom"`, `"pois"`, `"norm"`, `"exp"`.
 #'
 #' Conversion from \pkg{epireview} data is currently supported for the
-#' following pathogens: Ebola virus, Marburg virus, Lassa fever and
-#' SARS-CoV. Other pathogens in \pkg{epireview} (e.g. Nipah virus and Zika
-#' virus) are not yet supported.
+#' following pathogens: Ebola virus, Marburg virus, Lassa fever, SARS-CoV,
+#' Zika virus and Nipah virus.
 #'
 #' @inheritParams base::print
 #' @param ... [dots] Extra arguments to be passed to the method.
@@ -283,6 +282,8 @@ is_epiparameter_df <- function(x) {
     "Lassa mammarenavirus" = "Lassa fever",
     "Ebola virus" = "Ebola Virus Disease",
     "SARS-CoV" = "Severe Acute Respiratory Syndrome (SARS)",
+    "Zika virus" = "Zika Virus Disease",
+    "Nipah virus" = "Nipah Virus Infection",
     stop("Pathogen in {epireview} not recognised", call. = FALSE)
   ) # nolint: unreachable_code_linter. false positive, r-lib/lintr#3084
   epi_name <- .unique(x$parameter_type, var_name = "parameter types")

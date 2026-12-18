@@ -6,6 +6,16 @@ if (requireNamespace("epireview", quietly = TRUE)) {
   lassa_data <- suppressMessages(
     epireview::load_epidata("lassa")
   )
+  nipah_data <- suppressWarnings(
+    suppressMessages(
+      epireview::load_epidata("nipah")
+    )
+  )
+  zika_data <- suppressWarnings(
+    suppressMessages(
+      epireview::load_epidata("zika")
+    )
+  )
 }
 
 test_that("as_epiparameter works for ebola infectious period (issue #327 & #306)", {
@@ -99,6 +109,59 @@ test_that("as_epiparameter works for lassa incubation period (issue #306)", {
   )
   # populate mean and sd summary statistics without uncertainty
   expect_true(all(!is.na(lassa_incub_epiparameter$summary_stats[c("mean", "sd")])))
+})
+
+test_that("as_epiparameter works for nipah serial interval (issue #526)", {
+  # {epireview} is not a dependency so only run if already on system
+  skip_if_not_installed("epireview")
+  nipah_params <- nipah_data$params
+  nipah_si <- nipah_params[
+    which(
+      nipah_params$parameter_type == "Human delay - serial interval" &
+        nipah_params$distribution_type == "Gamma"
+    ),
+  ]
+  # suppress warning and message about citation
+  nipah_si_epiparameter <- suppressWarnings(
+    suppressMessages(
+      as_epiparameter(nipah_si)
+    )
+  )
+  expect_s3_class(nipah_si_epiparameter, class = "epiparameter")
+  expect_identical(nipah_si_epiparameter$disease, "Nipah Virus Infection")
+  expect_identical(nipah_si_epiparameter$pathogen, "Nipah virus")
+  expect_true(is_parameterised(nipah_si_epiparameter))
+  expect_identical(family(nipah_si_epiparameter), "gamma")
+})
+
+test_that("as_epiparameter works for zika incubation period (issue #526)", {
+  # {epireview} is not a dependency so only run if already on system
+  skip_if_not_installed("epireview")
+  zika_params <- zika_data$params
+  zika_articles <- zika_data$articles
+  # {epireview} Zika parameters have no pathogen column, take it from articles
+  zika_params$pathogen <- zika_articles$pathogen[
+    match(zika_params$id, zika_articles$id)
+  ]
+  zika_incub <- zika_params[
+    which(
+      zika_params$parameter_type == "Human delay - incubation period" &
+        zika_params$article_label == "Sharma 2019 (1)"
+    ),
+  ]
+  # suppress warning and message about citation
+  zika_incub_epiparameter <- suppressWarnings(
+    suppressMessages(
+      as_epiparameter(zika_incub)
+    )
+  )
+  expect_s3_class(zika_incub_epiparameter, class = "epiparameter")
+  expect_identical(zika_incub_epiparameter$disease, "Zika Virus Disease")
+  expect_identical(zika_incub_epiparameter$pathogen, "Zika virus")
+  expect_identical(
+    zika_incub_epiparameter$summary_stats$mean,
+    zika_incub$parameter_value
+  )
 })
 
 test_that("as_epiparameter works for ebola serial interval (issue #303)", {
