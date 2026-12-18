@@ -2,6 +2,11 @@
 
 ## Minor changes
 
+* `as_epiparameter()` now converts {epireview} entries for Zika virus and
+  Nipah virus, which are given the diseases `"Zika Virus Disease"` and
+  `"Nipah Virus Infection"`. Previously these entries stopped with "Pathogen
+  in {epireview} not recognised" (@EdsonAscencio, #526).
+
 * The `<epiparameter>` `format()` and `print()` methods now show
   `Extrinsic: TRUE` for extrinsic parameters, such as the extrinsic incubation
   period of a vector-borne disease. It is not shown for intrinsic parameters,

@@ -40,7 +40,6 @@ Valid probability distributions are: \code{"gamma"}, \code{"lnorm"}, \code{"weib
 \code{"nbinom"}, \code{"geom"}, \code{"pois"}, \code{"norm"}, \code{"exp"}.
 
 Conversion from \pkg{epireview} data is currently supported for the
-following pathogens: Ebola virus, Marburg virus, Lassa fever and
-SARS-CoV. Other pathogens in \pkg{epireview} (e.g. Nipah virus and Zika
-virus) are not yet supported.
+following pathogens: Ebola virus, Marburg virus, Lassa fever, SARS-CoV,
+Zika virus and Nipah virus.
 }
