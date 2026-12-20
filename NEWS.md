@@ -84,6 +84,12 @@
 
 ## Bug fixes
 
+* `as_epiparameter()` no longer errors on {epireview} rows whose
+  `parameter_value_type` is `"Unspecified"`, which occur for every pathogen
+  in {epireview} (e.g. 286 Ebola and 258 Nipah rows). These are now handled
+  like `"Other"`: a warning is given and the parameter value is not input
+  into the summary statistics.
+
 * `.grepi_to_epiparameter()` now reads the article DOI from `article_Unique_Identifier` (gated on `article_Unique_Identifier_Type`) instead of the removed `article_DOI` field, to match the grEPI v3.0.1 API restructure (#490).
 
 ## Minor changes

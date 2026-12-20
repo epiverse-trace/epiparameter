@@ -367,6 +367,7 @@ is_epiparameter_df <- function(x) {
     "Standard Deviation" = "sd",
     Median = "median",
     Other = NA_character_,
+    Unspecified = NA_character_,
     "NA" = NULL,
     stop("Parameter value type not recognised", call. = FALSE)
   ) # nolint: unreachable_code_linter. false positive, r-lib/lintr#3084
@@ -379,7 +380,7 @@ is_epiparameter_df <- function(x) {
   )
   if (any(is_other)) {
     warning(
-      "Parameter value type specified as 'Other'.\n",
+      "Parameter value type specified as 'Other' or 'Unspecified'.\n",
       "Parameter value will not be input into <epiparameter>.",
       call. = FALSE
     )
