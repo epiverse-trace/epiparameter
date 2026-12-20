@@ -77,6 +77,28 @@ test_that("as_epiparameter has no reported interval when bounds are absent", {
   )
 })
 
+test_that("as_epiparameter warns for unspecified parameter value type", {
+  # {epireview} is not a dependency so only run if already on system
+  skip_if_not_installed("epireview")
+  ebola_params <- ebola_data$params
+  unspecified_row <- ebola_params[
+    which(ebola_params$parameter_type == "Human delay - incubation period" &
+            ebola_params$parameter_value_type == "Mean"),
+  ][1, , drop = FALSE]
+  unspecified_row$parameter_value_type <- "Unspecified"
+  # suppress warning and message about citation
+  suppressWarnings(
+    suppressMessages(
+      expect_warning(
+        ep <- as_epiparameter(unspecified_row),
+        regexp = "Parameter value type specified as 'Other' or 'Unspecified'"
+      )
+    )
+  )
+  expect_s3_class(ep, class = "epiparameter")
+  expect_true(is.na(ep$summary_stats$mean))
+})
+
 test_that("as_epiparameter works for lassa incubation period (issue #306)", {
   # {epireview} is not a dependency so only run if already on system
   skip_if_not_installed("epireview")
