@@ -13,6 +13,10 @@
   extrinsic entries, which described the `<vb_epidist>` class removed in
   v0.3.0 (#363).
 
+* The "Getting Started" vignette now shows how to subset the parameter library
+  by any author of a study, not only the first author, by supplying a function
+  to the `subset` argument of `epiparameter_db()`.
+
 * `.grepi_to_epiparameter()` now converts grEPI records that report a range but
   no point value, which were previously skipped. The range is stored as the
   `reported_interval` of the summary statistics, which is kept as data only and

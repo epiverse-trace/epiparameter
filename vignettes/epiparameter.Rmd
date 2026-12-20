@@ -140,6 +140,14 @@ epiparameter_db(
 
 The results can be further subset using the `subset` argument, for example `subset = sample_size > 100` will return entries with a sample size greater than 100. See `?epiparameter_db()` for details on how to use this argument to subset which database entries get returned.
 
+To match any author of a study, not only the first, a function can be given to the `subset` argument. The authors of each entry are stored as a `<person>` vector in the citation, so the family names can be checked for a given name. The function should be defined first and then supplied by name. Here all COVID-19 entries with Nishiura as an author are returned, which includes the studies with Linton as first author shown above.
+
+```{r epiparameter-db-subset-any-author}
+has_nishiura <- function(x) "Nishiura" %in% unlist(x$citation$author$family)
+covid_nishiura <- epiparameter_db(disease = "COVID-19", subset = has_nishiura)
+parameter_tbl(multi_epiparameter = covid_nishiura)
+```
+
 If a single `<epiparameter>` is required then the `single_epiparameter` argument can be set to `TRUE` and this will return a single set of epidemiological parameters (i.e. one delay distribution), if available. If multiple entries in the parameter library match the search criteria (e.g. disease type) then the entries that are parameterised (i.e. distribution parameters are known), account for right truncation when inferred, and were estimated from the largest sample size are preferentially selected (in that order).
 
 ```{r epiparameter-db-single-epiparameter}
