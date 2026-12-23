@@ -1078,6 +1078,51 @@ test_that("is_truncated works as expected for truncated distributions", {
   expect_true(is_truncated(ep))
 })
 
+test_that("is_truncated works as expected for multi_epiparameter", {
+  ep_untrunc <- suppressMessages(epiparameter(
+    disease = "ebola",
+    epi_name = "incubation_period",
+    prob_distribution = create_prob_distribution(
+      prob_distribution = "gamma",
+      prob_distribution_params = c(shape = 1, scale = 1)
+    )
+  ))
+  ep_trunc <- suppressMessages(epiparameter(
+    disease = "ebola",
+    epi_name = "incubation_period",
+    prob_distribution = create_prob_distribution(
+      prob_distribution = "gamma",
+      prob_distribution_params = c(shape = 1, scale = 1),
+      truncation = 10
+    )
+  ))
+  multi_ep <- c(ep_untrunc, ep_trunc)
+  expect_identical(is_truncated(multi_ep), c(FALSE, TRUE))
+
+  db <- suppressMessages(epiparameter_db())
+  res <- is_truncated(db)
+  expect_vector(res, ptype = logical(1), size = length(db))
+})
+
+test_that("is_truncated warns on extra args and errors on invalid class", {
+  ep <- suppressMessages(epiparameter(
+    disease = "ebola",
+    epi_name = "incubation_period",
+    prob_distribution = create_prob_distribution(
+      prob_distribution = "gamma",
+      prob_distribution_params = c(shape = 1, scale = 1)
+    )
+  ))
+  expect_warning(
+    is_truncated(ep, extra_arg = TRUE),
+    regexp = "extra argument"
+  )
+  expect_error(
+    is_truncated(1),
+    regexp = "no applicable method"
+  )
+})
+
 test_that("is_continuous works as expected for continuous distributions", {
   # message about missing citation suppressed
   ep <- suppressMessages(epiparameter(
@@ -1123,6 +1168,43 @@ test_that("is_continuous works as expected for discrete distributions", {
     )
   ))
   expect_false(is_continuous(ep))
+})
+
+test_that("is_continuous works as expected for multi_epiparameter", {
+  ep_cont <- suppressMessages(epiparameter(
+    disease = "ebola",
+    epi_name = "incubation period",
+    prob_distribution = create_prob_distribution(
+      prob_distribution = "gamma",
+      prob_distribution_params = c(shape = 1, scale = 1)
+    )
+  ))
+  ep_disc <- discretise(ep_cont)
+  multi_ep <- c(ep_cont, ep_disc)
+  expect_identical(is_continuous(multi_ep), c(TRUE, FALSE))
+
+  db <- suppressMessages(epiparameter_db())
+  res <- is_continuous(db)
+  expect_vector(res, ptype = logical(1), size = length(db))
+})
+
+test_that("is_continuous warns on extra args and errors on invalid class", {
+  ep <- suppressMessages(epiparameter(
+    disease = "ebola",
+    epi_name = "incubation period",
+    prob_distribution = create_prob_distribution(
+      prob_distribution = "gamma",
+      prob_distribution_params = c(shape = 1, scale = 1)
+    )
+  ))
+  expect_warning(
+    is_continuous(ep, extra_arg = TRUE),
+    regexp = "extra argument"
+  )
+  expect_error(
+    is_continuous(1),
+    regexp = "no applicable method"
+  )
 })
 
 test_that("mean works as expected when mean is supplied", {

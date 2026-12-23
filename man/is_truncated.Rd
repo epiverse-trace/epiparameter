@@ -2,18 +2,30 @@
 % Please edit documentation in R/epiparameter.R
 \name{is_truncated}
 \alias{is_truncated}
-\title{Check if distribution in \verb{<epiparameter>} is truncated}
+\alias{is_truncated.epiparameter}
+\alias{is_truncated.multi_epiparameter}
+\title{Check if distribution in \verb{<epiparameter>} or \verb{<multi_epiparameter>} is
+truncated}
 \usage{
-is_truncated(x)
+is_truncated(x, ...)
+
+\method{is_truncated}{epiparameter}(x, ...)
+
+\method{is_truncated}{multi_epiparameter}(x, ...)
 }
 \arguments{
-\item{x}{An \verb{<epiparameter>} object.}
+\item{x}{An \verb{<epiparameter>} or list of \verb{<epiparameter>} objects
+(\verb{<multi_epiparameter>}).}
+
+\item{...}{\link{dots} Extra arguments to be passed to the method.}
 }
 \value{
-A boolean \code{logical}.
+A single boolean \code{logical} for \verb{<epiparameter>} or vector of
+\code{logical}s equal in length to the list of \verb{<epiparameter>} objects input.
 }
 \description{
-Check if distribution in \verb{<epiparameter>} is truncated
+Check if distribution in \verb{<epiparameter>} or \verb{<multi_epiparameter>} is
+truncated
 }
 \details{
 The \verb{<epiparameter>} class can hold probability distribution objects
@@ -43,4 +55,8 @@ ep <- epiparameter(
   )
 )
 is_truncated(ep)
+
+# list of <epiparameter>
+db <- epiparameter_db()
+is_truncated(db)
 }

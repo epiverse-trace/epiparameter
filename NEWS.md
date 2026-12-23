@@ -2,6 +2,11 @@
 
 ## Minor changes
 
+* `is_truncated()` and `is_continuous()` are now S3 generics with methods for
+  `<epiparameter>` and `<multi_epiparameter>`, returning a logical vector for
+  `<multi_epiparameter>` objects and emitting the standard S3 dispatch error on
+  unsupported input classes (#527).
+
 * The `<epiparameter>` `format()` and `print()` methods now show
   `Extrinsic: TRUE` for extrinsic parameters, such as the extrinsic incubation
   period of a vector-borne disease. It is not shown for intrinsic parameters,

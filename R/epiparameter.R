@@ -740,7 +740,8 @@ family.epiparameter <- function(object, ..., base_dist = FALSE) {
   return(NA)
 }
 
-#' Check if distribution in `<epiparameter>` is truncated
+#' Check if distribution in `<epiparameter>` or `<multi_epiparameter>` is
+#' truncated
 #'
 #' @details The `<epiparameter>` class can hold probability distribution objects
 #' from the `{distributional}` package or the `{distcrete}` package,
@@ -748,9 +749,12 @@ family.epiparameter <- function(object, ..., base_dist = FALSE) {
 #' If a `<epiparameter>` object has a `<distcrete>` object `is_truncated` will
 #' return `FALSE` by default.
 #'
-#' @inheritParams print.epiparameter
+#' @param x An `<epiparameter>` or list of `<epiparameter>` objects
+#' (`<multi_epiparameter>`).
+#' @param ... [dots] Extra arguments to be passed to the method.
 #'
-#' @return A boolean `logical`.
+#' @return A single boolean `logical` for `<epiparameter>` or vector of
+#' `logical`s equal in length to the list of `<epiparameter>` objects input.
 #' @export
 #'
 #' @examples
@@ -774,15 +778,30 @@ family.epiparameter <- function(object, ..., base_dist = FALSE) {
 #'   )
 #' )
 #' is_truncated(ep)
-is_truncated <- function(x) {
-  stopifnot(
-    "`is_truncated()` only works for <epiparameter> objects" =
-      is_epiparameter(x)
-  )
-  return(identical(family(x), "truncated"))
+#'
+#' # list of <epiparameter>
+#' db <- epiparameter_db()
+#' is_truncated(db)
+is_truncated <- function(x, ...) {
+  UseMethod("is_truncated")
 }
 
-#' Check if distribution in `<epiparameter>` is continuous
+#' @rdname is_truncated
+#' @export
+is_truncated.epiparameter <- function(x, ...) {
+  chkDots(...)
+  identical(family(x), "truncated")
+}
+
+#' @rdname is_truncated
+#' @export
+is_truncated.multi_epiparameter <- function(x, ...) {
+  chkDots(...)
+  vapply(x, is_truncated, FUN.VALUE = logical(1))
+}
+
+#' Check if distribution in `<epiparameter>` or `<multi_epiparameter>` is
+#' continuous
 #'
 #' @details The `<epiparameter>` class can hold `<distribution>` and
 #' `<distcrete>` probability distribution objects from the \pkg{distributional}
@@ -790,9 +809,12 @@ is_truncated <- function(x) {
 #' objects can be continuous or discrete distributions (e.g. gamma or negative
 #' binomial), and all `<distcrete>` objects are discrete.
 #'
-#' @inheritParams print.epiparameter
+#' @param x An `<epiparameter>` or list of `<epiparameter>` objects
+#' (`<multi_epiparameter>`).
+#' @param ... [dots] Extra arguments to be passed to the method.
 #'
-#' @return A boolean `logical`.
+#' @return A single boolean `logical` for `<epiparameter>` or vector of
+#' `logical`s equal in length to the list of `<epiparameter>` objects input.
 #' @export
 #'
 #' @examples
@@ -816,11 +838,18 @@ is_truncated <- function(x) {
 #'   )
 #' )
 #' is_continuous(ep)
-is_continuous <- function(x) {
-  stopifnot(
-    "`is_continuous()` only works for <epiparameter> objects" =
-      is_epiparameter(x)
-  )
+#'
+#' # list of <epiparameter>
+#' db <- epiparameter_db()
+#' is_continuous(db)
+is_continuous <- function(x, ...) {
+  UseMethod("is_continuous")
+}
+
+#' @rdname is_continuous
+#' @export
+is_continuous.epiparameter <- function(x, ...) {
+  chkDots(...)
   # get individual distributions out of mixture to check if continuous
   # isTRUE to control for family returning NA for unparameterised
   if (isTRUE(family(x) == "mixture")) {
@@ -831,6 +860,13 @@ is_continuous <- function(x) {
 
   all(fam %in% c("gamma", "lnorm", "weibull", "norm")) &&
     !inherits(x$prob_distribution, "distcrete")
+}
+
+#' @rdname is_continuous
+#' @export
+is_continuous.multi_epiparameter <- function(x, ...) {
+  chkDots(...)
+  vapply(x, is_continuous, FUN.VALUE = logical(1))
 }
 
 #' Mean method for `<epiparameter>` class

@@ -215,7 +215,7 @@ plot.multi_epiparameter <- function(x,
   # capture dots
   dots <- list(...)
 
-  is_discrete <- !vapply(x, is_continuous, FUN.VALUE = logical(1))
+  is_discrete <- !is_continuous(x)
   is_unparam <- !is_parameterised(x)
 
   # error if all <epiparameter> are discrete or unparameterised
