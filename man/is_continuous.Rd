@@ -2,18 +2,30 @@
 % Please edit documentation in R/epiparameter.R
 \name{is_continuous}
 \alias{is_continuous}
-\title{Check if distribution in \verb{<epiparameter>} is continuous}
+\alias{is_continuous.epiparameter}
+\alias{is_continuous.multi_epiparameter}
+\title{Check if distribution in \verb{<epiparameter>} or \verb{<multi_epiparameter>} is
+continuous}
 \usage{
-is_continuous(x)
+is_continuous(x, ...)
+
+\method{is_continuous}{epiparameter}(x, ...)
+
+\method{is_continuous}{multi_epiparameter}(x, ...)
 }
 \arguments{
-\item{x}{An \verb{<epiparameter>} object.}
+\item{x}{An \verb{<epiparameter>} or list of \verb{<epiparameter>} objects
+(\verb{<multi_epiparameter>}).}
+
+\item{...}{\link{dots} Extra arguments to be passed to the method.}
 }
 \value{
-A boolean \code{logical}.
+A single boolean \code{logical} for \verb{<epiparameter>} or vector of
+\code{logical}s equal in length to the list of \verb{<epiparameter>} objects input.
 }
 \description{
-Check if distribution in \verb{<epiparameter>} is continuous
+Check if distribution in \verb{<epiparameter>} or \verb{<multi_epiparameter>} is
+continuous
 }
 \details{
 The \verb{<epiparameter>} class can hold \verb{<distribution>} and
@@ -43,4 +55,8 @@ ep <- epiparameter(
   )
 )
 is_continuous(ep)
+
+# list of <epiparameter>
+db <- epiparameter_db()
+is_continuous(db)
 }
